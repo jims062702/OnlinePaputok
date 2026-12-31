@@ -1,0 +1,1145 @@
+<!DOCTYPE html>
+<html lang="tl" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>PUTOK-REPORMA: Politikong Buaya</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&family=Space+Grotesk:wght@700;800&display=swap" rel="stylesheet">
+    <style>
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #050814;
+            font-family: 'Inter', sans-serif;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+        }
+
+        .night-sky-bg {
+            background: radial-gradient(circle at 50% 85%, #161b33 0%, #090d1f 42%, #050814 100%);
+        }
+
+        /* Pulsing glow anchored directly on SVG fuse tip using r/opacity only (no transform drift) */
+        @keyframes fusePulse {
+            0%, 100% { r: 9; opacity: 0.45; }
+            50% { r: 15; opacity: 0.92; }
+        }
+        .fuse-tip-pulse {
+            animation: fusePulse 1.1s ease-in-out infinite;
+        }
+
+        /* Subtle box recoil shake upon firing */
+        @keyframes boxShake {
+            0% { transform: translate(0, 0) rotate(0deg); }
+            25% { transform: translate(-2px, 2px) rotate(-0.4deg); }
+            50% { transform: translate(2px, 1px) rotate(0.4deg); }
+            75% { transform: translate(-1px, 2px) rotate(-0.2deg); }
+            100% { transform: translate(0, 0) rotate(0deg); }
+        }
+        .box-shake {
+            animation: boxShake 0.22s ease-out;
+        }
+
+        /* Loud ignition / BIG shell shake */
+        @keyframes boxBigShake {
+            0% { transform: translate(0, 0) scale(1); }
+            20% { transform: translate(-5px, 4px) rotate(-1.1deg) scale(1.015); }
+            40% { transform: translate(5px, 2px) rotate(1.1deg) scale(1.01); }
+            60% { transform: translate(-4px, 3px) rotate(-0.7deg); }
+            80% { transform: translate(3px, 1px) rotate(0.5deg); }
+            100% { transform: translate(0, 0) scale(1); }
+        }
+        .box-big-shake {
+            animation: boxBigShake 0.42s ease-out;
+        }
+    </style>
+</head>
+<body class="h-screen w-screen overflow-hidden bg-[#050814] night-sky-bg text-slate-100 relative">
+
+    <!-- Fullscreen 60fps Fireworks Canvas -->
+    <canvas id="skyCanvas" class="fixed inset-0 w-full h-full pointer-events-none block z-0"></canvas>
+
+    <!-- Explosion Sky Flash Overlay -->
+    <div id="flashOverlay" class="fixed inset-0 bg-amber-100 pointer-events-none z-10 opacity-0 transition-opacity duration-150"></div>
+
+    <!-- Minimal Top Navigation Bar (Centered, ONLY Timer, Speaker, Retry) -->
+    <header class="fixed top-0 left-0 right-0 z-30 flex items-center justify-center px-4 pt-3 sm:pt-4 pointer-events-none">
+        <div class="pointer-events-auto flex items-center gap-2.5 sm:gap-3">
+            <!-- 03:00 Countdown Timer Pill -->
+            <div class="flex items-center gap-2 bg-slate-950/75 backdrop-blur-md border border-amber-400/30 rounded-full px-4 py-2 shadow-lg">
+                <span id="timerDot" class="w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24]"></span>
+                <span id="timerDisplay" class="font-mono font-bold text-sm sm:text-base text-amber-100 tracking-wider">03:00</span>
+            </div>
+
+            <!-- Speaker / Sound Toggle Icon Button -->
+            <button id="audioToggleBtn" type="button" aria-label="I-toggle ang tunog"
+                    class="w-10 h-10 flex items-center justify-center rounded-full bg-slate-950/75 backdrop-blur-md border border-emerald-400/30 text-emerald-300 hover:bg-slate-900 active:scale-95 transition shadow-lg">
+                <svg id="audioIconOn" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+                    <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+                    <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+                </svg>
+                <svg id="audioIconOff" class="w-5 h-5 hidden text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+                    <line x1="23" y1="9" x2="17" y2="15"/>
+                    <line x1="17" y1="9" x2="23" y2="15"/>
+                </svg>
+            </button>
+
+            <!-- Retry / Reset Icon Button -->
+            <button id="resetBtn" type="button" aria-label="I-reset ang fireworks"
+                    class="w-10 h-10 flex items-center justify-center rounded-full bg-slate-950/75 backdrop-blur-md border border-amber-400/30 text-amber-300 hover:bg-slate-900 active:scale-95 transition shadow-lg">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+                    <path d="M3 3v5h5"/>
+                </svg>
+            </button>
+        </div>
+    </header>
+
+    <!-- Upright 3D Perspective Retail Fireworks Assortment Box ("Politikong Buaya") -->
+    <div id="launchpad" class="fixed bottom-0 left-0 right-0 z-20 pointer-events-none flex items-end justify-center px-3 sm:px-6 pb-4 sm:pb-6">
+        <!-- Rooftop platform ledge -->
+        <div class="absolute bottom-0 left-0 right-0 h-4 sm:h-5 bg-gradient-to-t from-slate-950 via-slate-900 to-slate-800 border-t border-amber-400/20"></div>
+
+        <!-- Retail Fireworks Box Container -->
+        <div id="compoundBoxContainer" class="relative w-full max-w-[340px] sm:max-w-[400px] md:max-w-[430px] pointer-events-auto flex items-end justify-center z-20">
+            <svg id="compoundBoxSvg" viewBox="0 0 460 280" class="w-full h-auto overflow-visible drop-shadow-[0_18px_32px_rgba(0,0,0,0.9)]">
+                <defs>
+                    <linearGradient id="frontFireGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                        <stop offset="0%" stop-color="#1c0a00"/>
+                        <stop offset="22%" stop-color="#7c1d05"/>
+                        <stop offset="55%" stop-color="#c2410c"/>
+                        <stop offset="82%" stop-color="#450a0a"/>
+                        <stop offset="100%" stop-color="#0a0a0a"/>
+                    </linearGradient>
+                    <linearGradient id="topLidGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stop-color="#292524"/>
+                        <stop offset="50%" stop-color="#1c1917"/>
+                        <stop offset="100%" stop-color="#0c0a09"/>
+                    </linearGradient>
+                    <linearGradient id="sideRightGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stop-color="#9a3412"/>
+                        <stop offset="45%" stop-color="#431407"/>
+                        <stop offset="100%" stop-color="#0f0704"/>
+                    </linearGradient>
+                    <linearGradient id="headerMetalGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                        <stop offset="0%" stop-color="#fef9c3"/>
+                        <stop offset="45%" stop-color="#facc15"/>
+                        <stop offset="80%" stop-color="#f97316"/>
+                        <stop offset="100%" stop-color="#b91c1c"/>
+                    </linearGradient>
+                    <linearGradient id="miniBox1" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stop-color="#ef4444"/>
+                        <stop offset="100%" stop-color="#450a0a"/>
+                    </linearGradient>
+                    <linearGradient id="miniBox2" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stop-color="#facc15"/>
+                        <stop offset="100%" stop-color="#166534"/>
+                    </linearGradient>
+                    <linearGradient id="miniBox3" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stop-color="#22c55e"/>
+                        <stop offset="100%" stop-color="#0f172a"/>
+                    </linearGradient>
+                    <linearGradient id="miniBox4" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stop-color="#3b82f6"/>
+                        <stop offset="100%" stop-color="#312e81"/>
+                    </linearGradient>
+                    <linearGradient id="glossOverlay" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stop-color="rgba(255,255,255,0.16)"/>
+                        <stop offset="35%" stop-color="rgba(255,255,255,0.03)"/>
+                        <stop offset="100%" stop-color="rgba(255,255,255,0)"/>
+                    </linearGradient>
+                </defs>
+
+                <!-- Ground Shadow -->
+                <ellipse cx="220" cy="264" rx="195" ry="12" fill="rgba(0,0,0,0.65)" />
+
+                <!-- TOP LID (3D Perspective Face) -->
+                <polygon points="36,78 90,42 406,42 356,78" fill="url(#topLidGrad)" stroke="#facc15" stroke-width="1.5"/>
+                <!-- Exposed Mortar Tray -->
+                <polygon points="74,69 102,49 382,49 348,69" fill="#09090b" stroke="#57534e" stroke-width="1"/>
+                <!-- Mortar Launch Tubes injected via JS -->
+                <g id="mortarTubesLayer"></g>
+
+                <!-- RIGHT 3D SIDE PANEL -->
+                <polygon points="356,78 406,42 406,222 356,258" fill="url(#sideRightGrad)" stroke="#facc15" stroke-width="1.5"/>
+                <g transform="translate(381, 152) skewY(-36)">
+                    <rect x="-18" y="-58" width="36" height="116" rx="2" fill="rgba(255,255,255,0.08)" stroke="#fde047" stroke-width="0.8"/>
+                    <text x="0" y="-42" text-anchor="middle" font-family="Space Grotesk, sans-serif" font-weight="800" font-size="6.5" fill="#fde047">CAUTION</text>
+                    <line x1="-12" y1="-34" x2="12" y2="-34" stroke="#f8fafc" stroke-width="1" opacity="0.6"/>
+                    <line x1="-12" y1="-26" x2="12" y2="-26" stroke="#f8fafc" stroke-width="1" opacity="0.45"/>
+                    <line x1="-12" y1="-18" x2="12" y2="-18" stroke="#f8fafc" stroke-width="1" opacity="0.45"/>
+                    <line x1="-12" y1="-10" x2="12" y2="-10" stroke="#f8fafc" stroke-width="1" opacity="0.45"/>
+                    <text x="0" y="18" text-anchor="middle" font-family="Space Grotesk, sans-serif" font-weight="800" font-size="6" fill="#fb923c">632</text>
+                    <text x="0" y="26" text-anchor="middle" font-family="Inter, sans-serif" font-weight="700" font-size="5" fill="#f8fafc">SHOTS</text>
+                    <line x1="-12" y1="36" x2="12" y2="36" stroke="#fde047" stroke-width="1" opacity="0.6"/>
+                    <text x="0" y="48" text-anchor="middle" font-family="Inter, sans-serif" font-weight="600" font-size="4.2" fill="#cbd5e1">VIRTUAL</text>
+                </g>
+
+                <!-- FRONT PANEL (Main Retail Box Face) -->
+                <rect x="36" y="78" width="320" height="180" rx="2" fill="url(#frontFireGrad)" stroke="#facc15" stroke-width="2.2"/>
+                <circle cx="110" cy="115" r="56" fill="#f97316" opacity="0.28"/>
+                <circle cx="265" cy="165" r="68" fill="#ef4444" opacity="0.24"/>
+                <circle cx="196" cy="98" r="42" fill="#fde047" opacity="0.18"/>
+
+                <!-- Top Black/Yellow Brand Header Banner -->
+                <rect x="38" y="80" width="316" height="44" fill="rgba(9,9,11,0.82)"/>
+                <line x1="38" y1="124" x2="354" y2="124" stroke="#facc15" stroke-width="1.8"/>
+
+                <!-- Starburst "632 TOTAL SHOTS" Badge -->
+                <g transform="translate(76, 102)">
+                    <polygon points="0,-20 6,-8 20,-10 10,0 18,12 5,8 -2,20 -8,8 -21,10 -11,0 -18,-12 -6,-8" fill="#facc15" stroke="#b91c1c" stroke-width="1.5"/>
+                    <text x="0" y="-1" text-anchor="middle" font-family="Space Grotesk, sans-serif" font-weight="900" font-size="11.5" fill="#0f172a">632</text>
+                    <text x="0" y="7" text-anchor="middle" font-family="Inter, sans-serif" font-weight="800" font-size="4.4" fill="#991b1b">SHOTS</text>
+                </g>
+
+                <!-- Main Header Text -->
+                <text x="218" y="106" text-anchor="middle" font-family="Space Grotesk, sans-serif" font-weight="900" font-size="22" fill="url(#headerMetalGrad)" stroke="#0f172a" stroke-width="1" letter-spacing="0.6">POLITIKONG BUAYA</text>
+                <text x="218" y="119" text-anchor="middle" font-family="Inter, sans-serif" font-weight="800" font-size="7" fill="#fef08a" letter-spacing="1.2">REPORMA EDITION &#x2022; GRAND ASSORTMENT</text>
+
+                <!-- Left Info Column -->
+                <g transform="translate(78, 154)">
+                    <text x="0" y="0" text-anchor="middle" font-family="Space Grotesk, sans-serif" font-weight="900" font-size="21" fill="#fde047" stroke="#000" stroke-width="0.8">632</text>
+                    <text x="0" y="11" text-anchor="middle" font-family="Space Grotesk, sans-serif" font-weight="800" font-size="8.2" fill="#ffffff" letter-spacing="0.5">TOTAL SHOTS</text>
+                    <rect x="-26" y="18" width="23" height="23" rx="3" fill="#09090b" stroke="#facc15" stroke-width="1"/>
+                    <circle cx="-14.5" cy="29.5" r="7" fill="none" stroke="#34d399" stroke-width="1.2" stroke-dasharray="2 2"/>
+                    <circle cx="-14.5" cy="29.5" r="2.5" fill="#fde047"/>
+                    <rect x="3" y="18" width="23" height="23" rx="3" fill="#09090b" stroke="#facc15" stroke-width="1"/>
+                    <circle cx="14.5" cy="29.5" r="7" fill="none" stroke="#fb7185" stroke-width="1.2" stroke-dasharray="2 2"/>
+                    <circle cx="14.5" cy="29.5" r="2.5" fill="#fbbf24"/>
+                </g>
+
+                <!-- Assortment 2x2 Mini-Box Graphic Grid -->
+                <g transform="translate(122, 134)">
+                    <rect x="0" y="0" width="96" height="44" rx="3" fill="url(#miniBox1)" stroke="#fde047" stroke-width="1.2"/>
+                    <text x="48" y="19" text-anchor="middle" font-family="Space Grotesk, sans-serif" font-weight="900" font-size="10.5" fill="#fef08a">FINAL FIRE</text>
+                    <text x="48" y="31" text-anchor="middle" font-family="Inter, sans-serif" font-weight="700" font-size="6.2" fill="#ffffff">NO GHOST PROJECT</text>
+
+                    <rect x="104" y="0" width="114" height="44" rx="3" fill="url(#miniBox2)" stroke="#ffffff" stroke-width="1.2"/>
+                    <text x="161" y="19" text-anchor="middle" font-family="Space Grotesk, sans-serif" font-weight="900" font-size="10.5" fill="#052e16">MGA BUAYA</text>
+                    <text x="161" y="31" text-anchor="middle" font-family="Inter, sans-serif" font-weight="800" font-size="6.2" fill="#0f172a">36 SHOTS AERIAL</text>
+
+                    <rect x="0" y="50" width="96" height="44" rx="3" fill="url(#miniBox3)" stroke="#fde047" stroke-width="1.2"/>
+                    <text x="48" y="69" text-anchor="middle" font-family="Space Grotesk, sans-serif" font-weight="900" font-size="10" fill="#fef08a">ZERO CORRUPT</text>
+                    <text x="48" y="81" text-anchor="middle" font-family="Inter, sans-serif" font-weight="700" font-size="6.2" fill="#e2e8f0">BALIK ANG PONDO</text>
+
+                    <rect x="104" y="50" width="114" height="44" rx="3" fill="url(#miniBox4)" stroke="#fde047" stroke-width="1.2"/>
+                    <text x="161" y="69" text-anchor="middle" font-family="Space Grotesk, sans-serif" font-weight="900" font-size="9.5" fill="#fef08a">NIGHT REFORMA</text>
+                    <text x="161" y="81" text-anchor="middle" font-family="Inter, sans-serif" font-weight="700" font-size="6.2" fill="#dbeafe">TAMA NA KICKBACK</text>
+                </g>
+
+                <!-- Bottom Warning Strip & ASSORTMENT Tag -->
+                <rect x="38" y="236" width="316" height="20" fill="#09090b"/>
+                <rect x="38" y="236" width="224" height="20" fill="#eab308"/>
+                <text x="150" y="249" text-anchor="middle" font-family="Inter, sans-serif" font-weight="900" font-size="6.8" fill="#09090b" letter-spacing="0.4">WARNING: VIRTUAL &amp; SATIRICAL ONLY</text>
+                <rect x="262" y="236" width="92" height="20" fill="#09090b" stroke="#facc15" stroke-width="1"/>
+                <text x="308" y="249" text-anchor="middle" font-family="Space Grotesk, sans-serif" font-weight="800" font-size="8.2" fill="#fde047" letter-spacing="0.7">ASSORTMENT</text>
+
+                <!-- Glossy Retail Box Overlay -->
+                <rect x="36" y="78" width="320" height="180" fill="url(#glossOverlay)" pointer-events="none"/>
+
+                <!-- SINGLE BRAIDED ROPE FUSE (MITSA) EMERGING FROM TOP-RIGHT -->
+                <g id="singleFuseGroup" class="pointer-events-none">
+                    <path id="mainFuseShadow" d="M 380 58 Q 418 48, 428 24 T 444 12" fill="none" stroke="#09090b" stroke-width="6.5" stroke-linecap="round"/>
+                    <path id="mainFusePath" d="M 380 58 Q 418 48, 428 24 T 444 12" fill="none" stroke="#e2c799" stroke-width="4.5" stroke-linecap="round"/>
+                    <path id="mainFuseCore" d="M 380 58 Q 418 48, 428 24 T 444 12" fill="none" stroke="#854d0e" stroke-width="1.8" stroke-dasharray="3 4" stroke-linecap="round"/>
+
+                    <!-- Anchored Pulsing Tip directly on exact SVG endpoint -->
+                    <g id="mainFuseTip" transform="translate(444, 12)">
+                        <circle cx="0" cy="0" r="11" fill="rgba(249, 115, 22, 0.45)" class="fuse-tip-pulse"/>
+                        <circle cx="0" cy="0" r="5" fill="#fde047" stroke="#f97316" stroke-width="1.8"/>
+                    </g>
+                </g>
+            </svg>
+
+            <!-- Generous Invisible Click/Tap Hitbox right over the Fuse Tip -->
+            <button id="fuseHitButton" type="button" aria-label="Sindihan ang mitsa ng Politikong Buaya"
+                    class="absolute -top-6 -right-4 sm:-top-7 sm:-right-5 w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-transparent cursor-pointer z-50 focus:outline-none"></button>
+        </div>
+    </div>
+
+    <!-- Clean Replay Overlay when 03:00 Timer reaches 00:00 -->
+    <div id="replayOverlay" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/75 backdrop-blur-sm px-4">
+        <div class="bg-slate-900/95 border border-amber-400/40 rounded-3xl p-6 sm:p-8 max-w-sm w-full text-center shadow-2xl">
+            <h2 class="text-2xl sm:text-3xl font-black text-amber-300 mb-2" style="font-family: 'Space Grotesk', sans-serif;">TAPOS NA ANG SHOW!</h2>
+            <p class="text-sm text-slate-300 mb-6">Zero corruption, zero ghost projects. Gusto mo bang sindihan muli ang 3-minute Politikong Buaya fireworks show?</p>
+            <button id="replayActionBtn" type="button"
+                    class="w-full py-3.5 px-6 rounded-2xl font-extrabold text-slate-950 bg-gradient-to-r from-amber-300 via-orange-400 to-amber-400 hover:brightness-110 active:scale-95 transition shadow-lg">
+                Sindihan Muli (03:00)
+            </button>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            'use strict';
+
+            // 1. 32 UNIQUE SATIRICAL PHRASES (Fisher-Yates shuffled queue)
+            const SATIRICAL_PHRASES = [
+                'Mga buaya!',
+                'No more ghost project!',
+                'Politikong buaya!',
+                'Tama na ang kickback!',
+                'Ibalik ang pondo!',
+                'Zero corruption!',
+                'Bawal ang red tape!',
+                'Saan na ang budget?',
+                'No more dynasty!',
+                'Bayad na ng buwis, wala pa ring tulay!',
+                'Overpriced na naman!',
+                'Confidential funds pa more!',
+                'Resibo naman diyan!',
+                'Gising na Pilipinas!',
+                'Serbisyo, hindi negosyo!',
+                'Tigil na ang padrino!',
+                'Audit muna bago party!',
+                'Pondo ng bayan, hindi ng buaya!',
+                'Transparency now!',
+                'Accountability first!',
+                'Bumoto nang matalino!',
+                'Bawal ang epal!',
+                'Hindi ATM ang kaban!',
+                'Wala nang lagay!',
+                'Check the liquidation!',
+                'Saan napunta ang bilyon?',
+                'Hindi pamana ang pwesto!',
+                'Malinis na gobyerno!',
+                'Bawas na sa buwaya!',
+                'Tama na ang drama!',
+                'Laban sa korapsyon!',
+                'Tapusin ang bulok na sistema!'
+            ];
+
+            let phraseQueue = [];
+            let lastPhrase = null;
+
+            function getNextPhrase() {
+                if (phraseQueue.length === 0) {
+                    phraseQueue = SATIRICAL_PHRASES.slice();
+                    for (let i = phraseQueue.length - 1; i > 0; i--) {
+                        const j = Math.floor(Math.random() * (i + 1));
+                        const tmp = phraseQueue[i];
+                        phraseQueue[i] = phraseQueue[j];
+                        phraseQueue[j] = tmp;
+                    }
+                    if (lastPhrase && phraseQueue[phraseQueue.length - 1] === lastPhrase && phraseQueue.length > 1) {
+                        const first = phraseQueue[0];
+                        phraseQueue[0] = phraseQueue[phraseQueue.length - 1];
+                        phraseQueue[phraseQueue.length - 1] = first;
+                    }
+                }
+                const next = phraseQueue.pop();
+                lastPhrase = next;
+                return next;
+            }
+
+            // 2. FIREWORK SHELL PALETTES & STYLES
+            const SHELL_PALETTES = [
+                { colors: ['#fbbf24', '#fde047', '#ffffff', '#f97316'], style: 'chrysanthemum', power: 1.25 },
+                { colors: ['#f43f5e', '#fb923c', '#fde047', '#ffffff'], style: 'peony', power: 1.15 },
+                { colors: ['#34d399', '#fbbf24', '#38bdf8', '#ffffff'], style: 'willow', power: 1.3 },
+                { colors: ['#c084fc', '#f472b6', '#38bdf8', '#fde047'], style: 'palm', power: 1.22 }
+            ];
+
+            const BOX_FUSE_DURATION_SEC = 3.5;
+            const SHOW_DURATION_SEC = 180; // 03:00
+
+            // 3. REALISTIC RANDOMIZED WEB AUDIO API FIREWORKS SYNTHESIZER
+            class SoundEngine {
+                constructor() {
+                    this.ctx = null;
+                    this.muted = false;
+                    this.noiseBuffer = null;
+                }
+
+                init() {
+                    if (!this.ctx) {
+                        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                        if (!AudioCtx) return;
+                        this.ctx = new AudioCtx();
+                        this.createNoiseBuffer();
+                    }
+                    if (this.ctx && this.ctx.state === 'suspended') {
+                        this.ctx.resume().catch(function () {});
+                    }
+                }
+
+                createNoiseBuffer() {
+                    if (!this.ctx) return;
+                    const length = this.ctx.sampleRate * 2;
+                    const buffer = this.ctx.createBuffer(1, length, this.ctx.sampleRate);
+                    const data = buffer.getChannelData(0);
+                    for (let i = 0; i < length; i++) {
+                        data[i] = Math.random() * 2 - 1;
+                    }
+                    this.noiseBuffer = buffer;
+                }
+
+                // Modulated filtered white noise for sizzling fuse burn
+                playFuseHiss(durationSec) {
+                    if (this.muted || !this.ctx || !this.noiseBuffer) return;
+                    const now = this.ctx.currentTime;
+                    const src = this.ctx.createBufferSource();
+                    src.buffer = this.noiseBuffer;
+                    src.loop = true;
+
+                    const filter = this.ctx.createBiquadFilter();
+                    filter.type = 'bandpass';
+                    filter.frequency.setValueAtTime(3000, now);
+                    filter.frequency.linearRampToValueAtTime(5400, now + durationSec);
+                    filter.Q.value = 2.6;
+
+                    const lfo = this.ctx.createOscillator();
+                    const lfoGain = this.ctx.createGain();
+                    lfo.frequency.value = 14;
+                    lfoGain.gain.value = 500;
+                    lfo.connect(lfoGain);
+                    lfoGain.connect(filter.frequency);
+                    lfo.start(now);
+                    lfo.stop(now + durationSec + 0.05);
+
+                    const gain = this.ctx.createGain();
+                    gain.gain.setValueAtTime(0.001, now);
+                    gain.gain.linearRampToValueAtTime(0.11, now + 0.15);
+                    gain.gain.linearRampToValueAtTime(0.16, now + durationSec - 0.15);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
+
+                    src.connect(filter);
+                    filter.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    src.start(now);
+                    src.stop(now + durationSec + 0.05);
+                }
+
+                // Randomized launch whistle + air whoosh
+                playLaunch(isBig) {
+                    if (this.muted || !this.ctx) return;
+                    const now = this.ctx.currentTime;
+                    const dur = isBig ? 0.52 + Math.random() * 0.12 : 0.34 + Math.random() * 0.14;
+
+                    // Whistle sweep
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sine';
+                    const startFreq = (isBig ? 180 : 250) + Math.random() * 110;
+                    const endFreq = (isBig ? 760 : 920) + Math.random() * 340;
+                    osc.frequency.setValueAtTime(startFreq, now);
+                    osc.frequency.exponentialRampToValueAtTime(endFreq, now + dur * 0.85);
+
+                    gain.gain.setValueAtTime(0.001, now);
+                    gain.gain.linearRampToValueAtTime(isBig ? 0.055 : 0.04, now + 0.05);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + dur + 0.03);
+
+                    // Subtle air whoosh
+                    if (this.noiseBuffer) {
+                        const nSrc = this.ctx.createBufferSource();
+                        nSrc.buffer = this.noiseBuffer;
+                        const filter = this.ctx.createBiquadFilter();
+                        filter.type = 'bandpass';
+                        filter.frequency.setValueAtTime(420, now);
+                        filter.frequency.exponentialRampToValueAtTime(1600, now + dur * 0.7);
+                        filter.Q.value = 1.1;
+
+                        const nGain = this.ctx.createGain();
+                        nGain.gain.setValueAtTime(0.001, now);
+                        nGain.gain.linearRampToValueAtTime(isBig ? 0.09 : 0.055, now + 0.04);
+                        nGain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+                        nSrc.connect(filter);
+                        filter.connect(nGain);
+                        nGain.connect(this.ctx.destination);
+                        nSrc.start(now);
+                        nSrc.stop(now + dur + 0.03);
+                    }
+                }
+
+                // Rapid randomized high-frequency micro-pops for crackle tail
+                playCrackle(delayOffsetSec, intensity) {
+                    if (this.muted || !this.ctx || !this.noiseBuffer) return;
+                    const startBase = this.ctx.currentTime + delayOffsetSec;
+                    const popCount = Math.floor((intensity || 1) * (8 + Math.random() * 6));
+
+                    for (let i = 0; i < popCount; i++) {
+                        const t = startBase + Math.random() * 0.65;
+                        const src = this.ctx.createBufferSource();
+                        src.buffer = this.noiseBuffer;
+
+                        const filter = this.ctx.createBiquadFilter();
+                        filter.type = 'highpass';
+                        filter.frequency.setValueAtTime(2200 + Math.random() * 2600, t);
+
+                        const gain = this.ctx.createGain();
+                        const vol = 0.028 + Math.random() * 0.045;
+                        gain.gain.setValueAtTime(vol, t);
+                        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.045 + Math.random() * 0.035);
+
+                        src.connect(filter);
+                        filter.connect(gain);
+                        gain.connect(this.ctx.destination);
+                        src.start(t);
+                        src.stop(t + 0.09);
+                    }
+                }
+
+                // Explosion: supports 'standard', 'big', and 'crackle' types with slight randomization
+                playExplosion(power, burstType) {
+                    if (this.muted || !this.ctx || !this.noiseBuffer) return;
+                    const p = (power || 1) * (0.9 + Math.random() * 0.22);
+                    const now = this.ctx.currentTime;
+                    const isBig = burstType === 'big';
+
+                    if (isBig) {
+                        // Deep sub-bass sine drop (120Hz -> 30Hz)
+                        const sub = this.ctx.createOscillator();
+                        const subGain = this.ctx.createGain();
+                        sub.type = 'sine';
+                        sub.frequency.setValueAtTime(115 + Math.random() * 15, now);
+                        sub.frequency.exponentialRampToValueAtTime(28, now + 0.68);
+                        subGain.gain.setValueAtTime(Math.min(0.42, 0.34 * p), now);
+                        subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.78);
+                        sub.connect(subGain);
+                        subGain.connect(this.ctx.destination);
+                        sub.start(now);
+                        sub.stop(now + 0.8);
+
+                        // Heavy low-pass noise boom
+                        const src = this.ctx.createBufferSource();
+                        src.buffer = this.noiseBuffer;
+                        const filter = this.ctx.createBiquadFilter();
+                        filter.type = 'lowpass';
+                        filter.frequency.setValueAtTime(2200, now);
+                        filter.frequency.exponentialRampToValueAtTime(110, now + 1.35);
+                        const nGain = this.ctx.createGain();
+                        nGain.gain.setValueAtTime(Math.min(0.36, 0.28 * p), now);
+                        nGain.gain.exponentialRampToValueAtTime(0.001, now + 1.45);
+                        src.connect(filter);
+                        filter.connect(nGain);
+                        nGain.connect(this.ctx.destination);
+                        src.start(now);
+                        src.stop(now + 1.5);
+
+                        // Layered crackle decay tail
+                        this.playCrackle(0.22, 1.4);
+                    } else {
+                        // Standard punchy mid-low thump + brief noise burst
+                        const osc = this.ctx.createOscillator();
+                        const oscGain = this.ctx.createGain();
+                        osc.type = 'triangle';
+                        osc.frequency.setValueAtTime(125 + Math.random() * 35, now);
+                        osc.frequency.exponentialRampToValueAtTime(32, now + 0.38);
+                        oscGain.gain.setValueAtTime(0.24 * Math.min(p, 1.25), now);
+                        oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+                        osc.connect(oscGain);
+                        oscGain.connect(this.ctx.destination);
+                        osc.start(now);
+                        osc.stop(now + 0.45);
+
+                        const src = this.ctx.createBufferSource();
+                        src.buffer = this.noiseBuffer;
+                        const filter = this.ctx.createBiquadFilter();
+                        filter.type = 'lowpass';
+                        filter.frequency.setValueAtTime(1750 + Math.random() * 400, now);
+                        filter.frequency.exponentialRampToValueAtTime(180, now + 0.78);
+                        const nGain = this.ctx.createGain();
+                        nGain.gain.setValueAtTime(0.21 * Math.min(p, 1.25), now);
+                        nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.85);
+                        src.connect(filter);
+                        filter.connect(nGain);
+                        nGain.connect(this.ctx.destination);
+                        src.start(now);
+                        src.stop(now + 0.9);
+
+                        if (burstType === 'crackle' || Math.random() < 0.45) {
+                            this.playCrackle(0.16, 0.95);
+                        }
+                    }
+                }
+
+                toggleMute() {
+                    this.muted = !this.muted;
+                    return this.muted;
+                }
+            }
+
+            const sound = new SoundEngine();
+
+            // 4. DOM REFERENCES
+            const canvas = document.getElementById('skyCanvas');
+            const ctx = canvas.getContext('2d');
+            const flashOverlay = document.getElementById('flashOverlay');
+            const timerDisplay = document.getElementById('timerDisplay');
+            const timerDot = document.getElementById('timerDot');
+            const audioToggleBtn = document.getElementById('audioToggleBtn');
+            const audioIconOn = document.getElementById('audioIconOn');
+            const audioIconOff = document.getElementById('audioIconOff');
+            const resetBtn = document.getElementById('resetBtn');
+            const replayOverlay = document.getElementById('replayOverlay');
+            const replayActionBtn = document.getElementById('replayActionBtn');
+
+            const compoundBoxContainer = document.getElementById('compoundBoxContainer');
+            const compoundBoxSvg = document.getElementById('compoundBoxSvg');
+            const mortarTubesLayer = document.getElementById('mortarTubesLayer');
+            const mainFuseShadow = document.getElementById('mainFuseShadow');
+            const mainFusePath = document.getElementById('mainFusePath');
+            const mainFuseCore = document.getElementById('mainFuseCore');
+            const mainFuseTip = document.getElementById('mainFuseTip');
+            const fuseHitButton = document.getElementById('fuseHitButton');
+
+            // 5. CANVAS RESIZING & TWINKLING STARS
+            let width = window.innerWidth;
+            let height = window.innerHeight;
+            let stars = [];
+
+            function resizeCanvas() {
+                width = window.innerWidth;
+                height = window.innerHeight;
+                const dpr = Math.min(window.devicePixelRatio || 1, 2);
+                canvas.width = Math.floor(width * dpr);
+                canvas.height = Math.floor(height * dpr);
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+                stars = [];
+                const count = Math.min(110, Math.floor((width * height) / 9000));
+                for (let i = 0; i < count; i++) {
+                    stars.push({
+                        x: Math.random() * width,
+                        y: Math.random() * (height * 0.78),
+                        r: Math.random() * 1.4 + 0.3,
+                        baseAlpha: Math.random() * 0.6 + 0.25,
+                        phase: Math.random() * Math.PI * 2,
+                        speed: Math.random() * 1.8 + 0.8
+                    });
+                }
+            }
+            window.addEventListener('resize', resizeCanvas);
+            resizeCanvas();
+
+            // 6. STATE & ARRAYS
+            let mortarTubes = [];
+            let rockets = [];
+            let particles = [];
+            let fuseSparks = [];
+            let floatingTexts = [];
+
+            const fuseState = {
+                totalLen: 0,
+                burning: false,
+                burned: false,
+                elapsed: 0,
+                duration: BOX_FUSE_DURATION_SEC
+            };
+
+            let showStarted = false;
+            let remainingSec = SHOW_DURATION_SEC;
+            let timerInterval = null;
+            let autoLaunchTimeout = null;
+            let lastFrameTime = performance.now();
+
+            // 7. BUILD MORTAR TUBES & INIT SINGLE FUSE
+            function buildMortarTubes() {
+                mortarTubesLayer.innerHTML = '';
+                mortarTubes = [];
+                const rows = 2;
+                const cols = 10;
+                for (let r = 0; r < rows; r++) {
+                    const v = (r + 0.5) / rows;
+                    for (let c = 0; c < cols; c++) {
+                        const u = (c + 0.5) / cols;
+                        const x = (1 - u) * (1 - v) * 82 + u * (1 - v) * 342 + u * v * 374 + (1 - u) * v * 110;
+                        const y = (1 - u) * (1 - v) * 66 + u * (1 - v) * 66 + u * v * 52 + (1 - u) * v * 52;
+
+                        const hole = document.createElementNS('http://www.w3.org/2000/svg', 'ellipse');
+                        hole.setAttribute('cx', x.toFixed(1));
+                        hole.setAttribute('cy', y.toFixed(1));
+                        hole.setAttribute('rx', '8.2');
+                        hole.setAttribute('ry', '3.3');
+                        hole.setAttribute('fill', '#1c1917');
+                        hole.setAttribute('stroke', '#78716c');
+                        hole.setAttribute('stroke-width', '1');
+                        mortarTubesLayer.appendChild(hole);
+                        mortarTubes.push({ x: x, y: y, el: hole });
+                    }
+                }
+            }
+
+            function initSingleFuse() {
+                fuseState.totalLen = mainFusePath.getTotalLength();
+                fuseState.burning = false;
+                fuseState.burned = false;
+                fuseState.elapsed = 0;
+                [mainFuseShadow, mainFusePath, mainFuseCore].forEach(function (el) {
+                    el.style.strokeDasharray = String(fuseState.totalLen);
+                    el.style.strokeDashoffset = '0';
+                    el.style.opacity = '1';
+                });
+                mainFuseTip.style.opacity = '1';
+                const endPt = mainFusePath.getPointAtLength(fuseState.totalLen);
+                mainFuseTip.setAttribute('transform', 'translate(' + endPt.x + ', ' + endPt.y + ')');
+                fuseHitButton.style.display = 'block';
+            }
+
+            function svgToScreen(svgX, svgY) {
+                const rect = compoundBoxSvg.getBoundingClientRect();
+                const scaleX = rect.width / 460;
+                const scaleY = rect.height / 280;
+                return {
+                    x: rect.left + svgX * scaleX,
+                    y: rect.top + svgY * scaleY
+                };
+            }
+
+            buildMortarTubes();
+            initSingleFuse();
+
+            // 8. VISUAL EFFECTS HELPERS
+            function triggerFlash(opacity) {
+                flashOverlay.style.opacity = String(opacity);
+                setTimeout(function () {
+                    flashOverlay.style.opacity = '0';
+                }, 90);
+            }
+
+            function triggerShake(big) {
+                const cls = big ? 'box-big-shake' : 'box-shake';
+                compoundBoxContainer.classList.remove('box-shake', 'box-big-shake');
+                void compoundBoxContainer.offsetWidth;
+                compoundBoxContainer.classList.add(cls);
+            }
+
+            function formatTime(sec) {
+                const m = Math.floor(sec / 60);
+                const s = sec % 60;
+                return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+            }
+
+            function spawnFuseSparks(svgX, svgY) {
+                const pos = svgToScreen(svgX, svgY);
+                for (let i = 0; i < 3; i++) {
+                    const angle = Math.random() * Math.PI * 2;
+                    const speed = 25 + Math.random() * 85;
+                    fuseSparks.push({
+                        x: pos.x,
+                        y: pos.y,
+                        vx: Math.cos(angle) * speed,
+                        vy: Math.sin(angle) * speed - 35,
+                        life: 0,
+                        maxLife: 0.25 + Math.random() * 0.25,
+                        size: 1.5 + Math.random() * 2,
+                        color: Math.random() > 0.35 ? '#fde047' : '#fb923c',
+                        isSmoke: false
+                    });
+                }
+                if (Math.random() < 0.45) {
+                    fuseSparks.push({
+                        x: pos.x,
+                        y: pos.y,
+                        vx: (Math.random() - 0.5) * 18,
+                        vy: -25 - Math.random() * 25,
+                        life: 0,
+                        maxLife: 0.65 + Math.random() * 0.4,
+                        size: 4 + Math.random() * 5,
+                        color: 'rgba(203, 213, 225, 0.38)',
+                        isSmoke: true
+                    });
+                }
+            }
+
+            function spawnExplosion(x, y, palette, isBig) {
+                const burstType = isBig ? 'big' : (Math.random() < 0.4 ? 'crackle' : 'standard');
+                const powerMult = isBig ? 1.48 : 1.0;
+
+                sound.playExplosion(palette.power * (isBig ? 1.25 : 1.0), burstType);
+                triggerFlash(isBig ? 0.26 : 0.13);
+                if (isBig) triggerShake(true);
+
+                const count = isBig ? 115 : (palette.style === 'willow' ? 85 : 68);
+                for (let i = 0; i < count; i++) {
+                    const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.15;
+                    const speedBase = palette.style === 'peony' ? 175 : 215;
+                    const speed = (speedBase * (0.35 + Math.random() * 0.8)) * palette.power * powerMult;
+                    const color = palette.colors[Math.floor(Math.random() * palette.colors.length)];
+                    particles.push({
+                        x: x,
+                        y: y,
+                        vx: Math.cos(angle) * speed,
+                        vy: Math.sin(angle) * speed,
+                        gravity: palette.style === 'willow' ? 155 : 122,
+                        drag: palette.style === 'willow' ? 0.968 : 0.978,
+                        life: 0,
+                        maxLife: (isBig ? 1.85 : 1.25) + Math.random() * 0.65,
+                        size: (isBig ? 2.6 : 2.0) + Math.random() * 2.2,
+                        color: color
+                    });
+                }
+
+                // Smooth satirical word reveal with scale-in pop animation
+                const phrase = getNextPhrase();
+                floatingTexts.push({
+                    text: phrase,
+                    x: Math.max(95, Math.min(width - 95, x)),
+                    y: Math.max(95, Math.min(height * 0.56, y)),
+                    vy: isBig ? -22 : -28,
+                    life: 0,
+                    maxLife: isBig ? 2.65 : 2.25,
+                    color: palette.colors[0],
+                    isBig: Boolean(isBig)
+                });
+            }
+
+            function fireFromRandomTube(opts) {
+                if (mortarTubes.length === 0) return;
+                const options = opts || {};
+                const tube = mortarTubes[Math.floor(Math.random() * mortarTubes.length)];
+                const start = svgToScreen(tube.x, tube.y);
+                const palette = SHELL_PALETTES[Math.floor(Math.random() * SHELL_PALETTES.length)];
+                const isBig = Boolean(options.isBig);
+
+                tube.el.setAttribute('fill', '#fde047');
+                setTimeout(function () {
+                    tube.el.setAttribute('fill', '#1c1917');
+                }, 110);
+
+                triggerShake(isBig);
+                sound.playLaunch(isBig);
+
+                const offsetX = typeof options.targetOffsetX === 'number'
+                    ? options.targetOffsetX
+                    : (Math.random() - 0.5) * Math.min(width * 0.65, 340);
+                const targetX = Math.max(70, Math.min(width - 70, start.x + offsetX));
+                const targetY = typeof options.targetY === 'number'
+                    ? options.targetY
+                    : height * (0.14 + Math.random() * 0.28);
+                const flightTime = typeof options.flightTime === 'number'
+                    ? options.flightTime
+                    : 0.68 + Math.random() * 0.25;
+
+                rockets.push({
+                    x: start.x,
+                    y: start.y,
+                    vx: (targetX - start.x) / flightTime,
+                    vy: (targetY - start.y) / flightTime,
+                    life: 0,
+                    maxLife: flightTime,
+                    palette: palette,
+                    isBig: isBig
+                });
+            }
+
+            // Dramatic 3-Rocket Staggered Salvo (boom... boom... BOOM!)
+            function fireThreeRocketSalvo() {
+                const spread = Math.min(width * 0.3, 175);
+                // Rocket 1: Left burst
+                fireFromRandomTube({
+                    targetOffsetX: -spread,
+                    targetY: height * (0.24 + Math.random() * 0.08),
+                    flightTime: 0.62,
+                    isBig: false
+                });
+                // Rocket 2: Right burst (~300ms delay after Rocket 1)
+                setTimeout(function () {
+                    if (!showStarted) return;
+                    fireFromRandomTube({
+                        targetOffsetX: spread,
+                        targetY: height * (0.21 + Math.random() * 0.08),
+                        flightTime: 0.84,
+                        isBig: false
+                    });
+                }, 80);
+                // Rocket 3: Center BIG shell BOOM (~350-420ms delay after Rocket 2)
+                setTimeout(function () {
+                    if (!showStarted) return;
+                    fireFromRandomTube({
+                        targetOffsetX: (Math.random() - 0.5) * 40,
+                        targetY: height * (0.14 + Math.random() * 0.06),
+                        flightTime: 1.08,
+                        isBig: true
+                    });
+                }, 160);
+            }
+
+            // 9. FUSE IGNITION & 3-MINUTE SHOW CONTROLLER
+            function igniteBoxFuse() {
+                if (fuseState.burning || fuseState.burned) return;
+                sound.init();
+                fuseState.burning = true;
+                fuseState.elapsed = 0;
+                fuseHitButton.style.display = 'none';
+                sound.playFuseHiss(fuseState.duration);
+            }
+
+            function scheduleAutoFirework() {
+                if (!showStarted || remainingSec <= 0) return;
+                const isGrandFinale = remainingSec <= 30;
+                const roll = Math.random();
+
+                if (isGrandFinale) {
+                    if (roll < 0.52) {
+                        fireThreeRocketSalvo();
+                    } else if (roll < 0.85) {
+                        fireFromRandomTube({ isBig: true });
+                        setTimeout(function () {
+                            if (showStarted) fireFromRandomTube({ isBig: Math.random() < 0.5 });
+                        }, 280);
+                    } else {
+                        fireFromRandomTube({ isBig: true });
+                    }
+                } else {
+                    if (roll < 0.36) {
+                        fireThreeRocketSalvo();
+                    } else if (roll < 0.65) {
+                        // Double shot with staggered delay
+                        fireFromRandomTube({ isBig: false });
+                        setTimeout(function () {
+                            if (showStarted) fireFromRandomTube({ isBig: Math.random() < 0.45 });
+                        }, 300 + Math.random() * 140);
+                    } else {
+                        fireFromRandomTube({ isBig: Math.random() < 0.4 });
+                    }
+                }
+
+                const nextDelay = isGrandFinale
+                    ? 650 + Math.random() * 480
+                    : 1150 + Math.random() * 900;
+                autoLaunchTimeout = setTimeout(scheduleAutoFirework, nextDelay);
+            }
+
+            function startThreeMinShow() {
+                if (showStarted) return;
+                showStarted = true;
+                timerDot.classList.remove('bg-amber-400');
+                timerDot.classList.add('bg-rose-500', 'animate-ping');
+
+                // Loud ignition boom + opening 3-rocket salvo
+                sound.playExplosion(1.35, 'big');
+                triggerShake(true);
+                triggerFlash(0.3);
+
+                fireThreeRocketSalvo();
+                autoLaunchTimeout = setTimeout(scheduleAutoFirework, 1650);
+
+                timerInterval = setInterval(function () {
+                    remainingSec -= 1;
+                    if (remainingSec < 0) remainingSec = 0;
+                    timerDisplay.textContent = formatTime(remainingSec);
+
+                    if (remainingSec <= 0) {
+                        clearInterval(timerInterval);
+                        timerInterval = null;
+                        clearTimeout(autoLaunchTimeout);
+                        autoLaunchTimeout = null;
+                        timerDot.classList.remove('bg-rose-500', 'animate-ping');
+                        timerDot.classList.add('bg-amber-400');
+                        showStarted = false;
+                        replayOverlay.classList.remove('hidden');
+                        replayOverlay.classList.add('flex');
+                    }
+                }, 1000);
+            }
+
+            function resetShow() {
+                clearInterval(timerInterval);
+                timerInterval = null;
+                clearTimeout(autoLaunchTimeout);
+                autoLaunchTimeout = null;
+
+                showStarted = false;
+                remainingSec = SHOW_DURATION_SEC;
+                timerDisplay.textContent = formatTime(remainingSec);
+                timerDot.classList.remove('bg-rose-500', 'animate-ping');
+                timerDot.classList.add('bg-amber-400');
+
+                rockets = [];
+                particles = [];
+                fuseSparks = [];
+                floatingTexts = [];
+                replayOverlay.classList.add('hidden');
+                replayOverlay.classList.remove('flex');
+                initSingleFuse();
+            }
+
+            fuseHitButton.addEventListener('click', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                igniteBoxFuse();
+            });
+            fuseHitButton.addEventListener('touchend', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                igniteBoxFuse();
+            }, { passive: false });
+
+            compoundBoxContainer.addEventListener('click', function (e) {
+                e.stopPropagation();
+                if (!fuseState.burning && !fuseState.burned) igniteBoxFuse();
+            });
+
+            audioToggleBtn.addEventListener('click', function () {
+                sound.init();
+                const muted = sound.toggleMute();
+                audioIconOn.classList.toggle('hidden', muted);
+                audioIconOff.classList.toggle('hidden', !muted);
+            });
+
+            resetBtn.addEventListener('click', resetShow);
+            replayActionBtn.addEventListener('click', function () {
+                resetShow();
+                igniteBoxFuse();
+            });
+
+            // 10. MAIN 60FPS ANIMATION LOOP
+            function animate(now) {
+                const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+                lastFrameTime = now;
+
+                ctx.fillStyle = 'rgba(5, 8, 20, 0.28)';
+                ctx.fillRect(0, 0, width, height);
+
+                const t = now * 0.001;
+                for (let i = 0; i < stars.length; i++) {
+                    const s = stars[i];
+                    const alpha = s.baseAlpha + Math.sin(t * s.speed + s.phase) * 0.22;
+                    ctx.fillStyle = 'rgba(255, 255, 255, ' + Math.max(0.05, Math.min(1, alpha)) + ')';
+                    ctx.beginPath();
+                    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                if (fuseState.burning && !fuseState.burned) {
+                    fuseState.elapsed += dt;
+                    const progress = Math.min(1, fuseState.elapsed / fuseState.duration);
+                    const remainingLen = fuseState.totalLen * (1 - progress);
+                    const offset = String(fuseState.totalLen * progress);
+
+                    mainFuseShadow.style.strokeDashoffset = offset;
+                    mainFusePath.style.strokeDashoffset = offset;
+                    mainFuseCore.style.strokeDashoffset = offset;
+
+                    const pt = mainFusePath.getPointAtLength(remainingLen);
+                    mainFuseTip.setAttribute('transform', 'translate(' + pt.x + ', ' + pt.y + ')');
+                    spawnFuseSparks(pt.x, pt.y);
+
+                    if (progress >= 1) {
+                        fuseState.burning = false;
+                        fuseState.burned = true;
+                        mainFuseShadow.style.opacity = '0';
+                        mainFusePath.style.opacity = '0';
+                        mainFuseCore.style.opacity = '0';
+                        mainFuseTip.style.opacity = '0';
+                        startThreeMinShow();
+                    }
+                }
+
+                for (let i = fuseSparks.length - 1; i >= 0; i--) {
+                    const sp = fuseSparks[i];
+                    sp.life += dt;
+                    if (sp.life >= sp.maxLife) {
+                        fuseSparks.splice(i, 1);
+                        continue;
+                    }
+                    sp.x += sp.vx * dt;
+                    sp.y += sp.vy * dt;
+                    if (!sp.isSmoke) sp.vy += 180 * dt;
+                    const alpha = 1 - sp.life / sp.maxLife;
+                    ctx.globalAlpha = alpha;
+                    ctx.fillStyle = sp.color;
+                    ctx.beginPath();
+                    ctx.arc(sp.x, sp.y, sp.isSmoke ? sp.size * (1 + sp.life * 1.4) : sp.size, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.globalAlpha = 1;
+                }
+
+                for (let i = rockets.length - 1; i >= 0; i--) {
+                    const r = rockets[i];
+                    r.life += dt;
+                    r.x += r.vx * dt;
+                    r.y += r.vy * dt;
+
+                    ctx.fillStyle = r.isBig ? '#ffffff' : '#fef08a';
+                    ctx.beginPath();
+                    ctx.arc(r.x, r.y, r.isBig ? 3.5 : 2.6, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    if (r.life >= r.maxLife) {
+                        spawnExplosion(r.x, r.y, r.palette, r.isBig);
+                        rockets.splice(i, 1);
+                    }
+                }
+
+                for (let i = particles.length - 1; i >= 0; i--) {
+                    const p = particles[i];
+                    p.life += dt;
+                    if (p.life >= p.maxLife) {
+                        particles.splice(i, 1);
+                        continue;
+                    }
+                    p.vx *= p.drag;
+                    p.vy *= p.drag;
+                    p.vy += p.gravity * dt;
+                    p.x += p.vx * dt;
+                    p.y += p.vy * dt;
+
+                    const alpha = 1 - p.life / p.maxLife;
+                    ctx.globalAlpha = alpha;
+                    ctx.fillStyle = p.color;
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.globalAlpha = 1;
+                }
+
+                // Smooth Scale-In Pop & Glow Word Reveal
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                for (let i = floatingTexts.length - 1; i >= 0; i--) {
+                    const ft = floatingTexts[i];
+                    ft.life += dt;
+                    if (ft.life >= ft.maxLife) {
+                        floatingTexts.splice(i, 1);
+                        continue;
+                    }
+                    ft.y += ft.vy * dt;
+                    const progress = ft.life / ft.maxLife;
+                    const alpha = progress < 0.16 ? progress / 0.16 : 1 - (progress - 0.16) / 0.84;
+                    const popScale = progress < 0.16 ? 0.65 + (progress / 0.16) * 0.42 : Math.max(1.0, 1.07 - (progress - 0.16) * 0.15);
+                    const baseSize = ft.isBig
+                        ? Math.max(20, Math.min(31, width * 0.068))
+                        : Math.max(16, Math.min(25, width * 0.052));
+                    const fontSize = Math.round(baseSize * popScale);
+
+                    ctx.save();
+                    ctx.globalAlpha = Math.max(0, alpha);
+                    ctx.font = '900 ' + fontSize + "px 'Space Grotesk', sans-serif";
+                    ctx.shadowColor = ft.color;
+                    ctx.shadowBlur = ft.isBig ? 22 : 14;
+                    ctx.strokeStyle = 'rgba(0,0,0,0.9)';
+                    ctx.lineWidth = ft.isBig ? 5 : 4;
+                    ctx.strokeText(ft.text, ft.x, ft.y);
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillText(ft.text, ft.x, ft.y);
+                    ctx.restore();
+                }
+
+                requestAnimationFrame(animate);
+            }
+
+            window.onload = function () {
+                lastFrameTime = performance.now();
+                requestAnimationFrame(animate);
+            };
+        })();
+    </script>
+</body>
+</html>
